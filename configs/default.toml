@@ -1,0 +1,52 @@
+[project]
+name = "anima_lurcher"
+codename = "LURCHER"
+wave = 10
+theme = "WARDOG"
+
+[paper]
+title = "Layer-Guided UAV Tracking: Enhancing Efficiency and Occlusion Robustness"
+arxiv_id = "2602.13636"
+github = "https://github.com/XiaoMoc/LGTrack"
+
+[yolo26]
+# Wave-10 requirement: when detector hooks are needed, default to YOLO26.
+base_model = "yolo26m.pt"
+finetuned_model = "yolo26m-uav-1p8m.pt"
+imgsz = 640
+conf_threshold = 0.25
+iou_threshold = 0.45
+
+[sgla]
+# Paper Sec. 4.3.1 reports best precision-speed tradeoff at l*=8.
+start_layer = 8
+enabled_layers = 1
+selector_hidden_dim = 160
+
+[ggca]
+# Paper Sec. 4.3.1 reports best with G=4 and Avg+Max pooling.
+groups = 4
+reduction = 16
+
+[orr]
+# Paper Sec. 3.4 uses stochastic masking with a 0.3 mask ratio.
+mask_ratio = 0.30
+block_size = 16
+gaussian_sigma_scale = 64.0
+
+[training]
+# Paper Sec. 4.1 implementation recipe
+epochs = 120
+optimizer = "adamw"
+lr_backbone = 0.00004
+lr_head = 0.0004
+lr_drop_epoch = 80
+batch_size_cuda = 32
+batch_size_mlx = 4
+train_datasets = ["LaSOT", "COCO17", "TrackingNet", "GOT-10k"]
+eval_datasets = ["DTB70", "UAVDT", "UAV123"]
+
+[paths]
+dataset_volume = "/Volumes/AIFlowDev/RobotFlowLabs/datasets/"
+shared_wave10 = "/Volumes/AIFlowDev/RobotFlowLabs/datasets/wave10_staging/"
+reference_repo = "./repositories/LGTrack"
