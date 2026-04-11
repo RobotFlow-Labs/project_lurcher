@@ -2,7 +2,7 @@
 
 > Module: LURCHER | Priority: P1
 > Depends on: PRD-03
-> Status: ⬜ Not started
+> Status: ✅ Code-ready (images built on demand)
 
 ## Objective
 Provide a containerized serving interface for online tracking inference and health checks.

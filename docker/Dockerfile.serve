@@ -1,0 +1,38 @@
+# LURCHER serving image — CPU-first, CUDA-compatible
+# Paper: Layer-Guided UAV Tracking (arXiv:2602.13636)
+FROM python:3.11-slim AS base
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_NO_CACHE_DIR=1 \
+    LURCHER_BACKEND=auto
+
+WORKDIR /opt/lurcher
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      libglib2.0-0 libgomp1 libjpeg62-turbo libpng16-16 \
+ && rm -rf /var/lib/apt/lists/*
+
+COPY pyproject.toml README.md ./
+COPY src ./src
+COPY configs ./configs
+
+RUN pip install --upgrade pip \
+ && pip install \
+      "torch>=2.0" "torchvision>=0.15" \
+      "numpy>=1.24" "opencv-python-headless>=4.9" \
+      "fastapi>=0.115" "uvicorn[standard]>=0.30" \
+      "pillow>=10.0" "pydantic>=2.5" \
+ && pip install -e .
+
+ENV PYTHONPATH=/opt/lurcher/src
+
+EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD python -c "import urllib.request,sys; \
+sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/health',timeout=2).status==200 else 1)" || exit 1
+
+CMD ["uvicorn", "anima_lurcher.api:app", "--host", "0.0.0.0", "--port", "8080"]
