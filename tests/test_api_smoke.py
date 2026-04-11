@@ -42,7 +42,40 @@ def test_latency_tracker_capacity_caps_ring_buffer():
 def test_latency_tracker_empty_snapshot():
     tracker = _LatencyTracker()
     snap = tracker.snapshot()
-    assert snap == {"count": 0, "p50": 0.0, "p95": 0.0, "avg": 0.0, "max": 0.0}
+    assert snap == {
+        "count": 0,
+        "p50": 0.0,
+        "p95": 0.0,
+        "avg": 0.0,
+        "max": 0.0,
+        "failures": 0,
+    }
+
+
+def test_latency_tracker_tracks_failures_independently():
+    tracker = _LatencyTracker()
+    tracker.record(5.0)
+    tracker.record_failure()
+    tracker.record_failure()
+    snap = tracker.snapshot()
+    assert snap["count"] == 1
+    assert snap["failures"] == 2
+
+
+def test_latency_tracker_reset_wipes_failures_and_samples():
+    tracker = _LatencyTracker()
+    tracker.record(5.0)
+    tracker.record_failure()
+    tracker.reset()
+    snap = tracker.snapshot()
+    assert snap["count"] == 0
+    assert snap["failures"] == 0
+
+
+def test_latency_tracker_rejects_negative_latency():
+    tracker = _LatencyTracker()
+    with pytest.raises(ValueError):
+        tracker.record(-0.5)
 
 
 def test_tensor_from_list_enforces_shape():
@@ -109,3 +142,45 @@ def test_build_app_returns_fastapi_when_available():
     assert "/predict/b64" in routes
     assert "/info" in routes
     assert "/metrics" in routes
+
+
+def test_predict_endpoint_rejects_partial_tensors():
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    app = api_module.build_app()
+    with TestClient(app) as client:
+        # only template provided → must 400
+        resp = client.post("/predict", json={"template": [[[[0.0]]]], "search": None})
+        assert resp.status_code == 400
+        assert "both" in resp.json()["detail"].lower()
+
+
+def test_predict_endpoint_random_path():
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    app = api_module.build_app()
+    with TestClient(app) as client:
+        resp = client.post("/predict", json={"use_random": True})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert len(body["pred_boxes"]) == 1
+        assert body["latency_ms"] >= 0.0
+
+
+def test_health_and_metrics_endpoints():
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    app = api_module.build_app()
+    with TestClient(app) as client:
+        h = client.get("/health")
+        assert h.status_code == 200
+        assert h.json()["module"] == "LURCHER"
+
+        m = client.get("/metrics")
+        assert m.status_code == 200
+        body = m.json()
+        assert "latency_ms" in body
+        assert "loaded" in body

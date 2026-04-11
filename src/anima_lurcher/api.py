@@ -48,6 +48,7 @@ class _LatencyTracker:
 
     capacity: int = 256
     _samples: List[float] = None  # type: ignore[assignment]
+    _failures: int = 0
     _lock: Lock = None  # type: ignore[assignment]
 
     def __post_init__(self) -> None:
@@ -55,16 +56,35 @@ class _LatencyTracker:
         self._lock = Lock()
 
     def record(self, value_ms: float) -> None:
+        if value_ms < 0.0:
+            raise ValueError("latency must be non-negative")
         with self._lock:
             self._samples.append(value_ms)
             if len(self._samples) > self.capacity:
                 self._samples = self._samples[-self.capacity :]
 
+    def record_failure(self) -> None:
+        with self._lock:
+            self._failures += 1
+
+    def reset(self) -> None:
+        with self._lock:
+            self._samples = []
+            self._failures = 0
+
     def snapshot(self) -> dict:
         with self._lock:
             samples = list(self._samples)
+            failures = self._failures
         if not samples:
-            return {"count": 0, "p50": 0.0, "p95": 0.0, "avg": 0.0, "max": 0.0}
+            return {
+                "count": 0,
+                "p50": 0.0,
+                "p95": 0.0,
+                "avg": 0.0,
+                "max": 0.0,
+                "failures": failures,
+            }
         samples_sorted = sorted(samples)
         n = len(samples_sorted)
 
@@ -78,6 +98,7 @@ class _LatencyTracker:
             "p95": round(q(0.95), 3),
             "avg": round(sum(samples_sorted) / n, 3),
             "max": round(samples_sorted[-1], 3),
+            "failures": failures,
         }
 
 
@@ -112,8 +133,12 @@ class _ModelHolder:
         template = template.to(self.device)
         search = search.to(self.device)
         t0 = time.perf_counter()
-        with torch.no_grad():
-            out = self.model(template, search)
+        try:
+            with torch.no_grad():
+                out = self.model(template, search)
+        except Exception:
+            self.latency.record_failure()
+            raise
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         self.latency.record(elapsed_ms)
 
@@ -162,11 +187,7 @@ def _random_frame(size: int) -> torch.Tensor:
     return torch.randn(1, 3, size, size)
 
 
-def build_app():  # type: ignore[no-untyped-def]
-    if not _HAS_FASTAPI:
-        raise RuntimeError(
-            "FastAPI is not installed. Install with: pip install 'fastapi>=0.115' 'uvicorn>=0.30' pillow"
-        )
+if _HAS_FASTAPI:
 
     class PredictRequest(BaseModel):
         template: Optional[List] = Field(
@@ -185,6 +206,13 @@ def build_app():  # type: ignore[no-untyped-def]
     class PredictBase64Request(BaseModel):
         template_b64: str = Field(..., description="Base64 template frame (PNG or JPEG).")
         search_b64: str = Field(..., description="Base64 search frame (PNG or JPEG).")
+
+
+def build_app():  # type: ignore[no-untyped-def]
+    if not _HAS_FASTAPI:
+        raise RuntimeError(
+            "FastAPI is not installed. Install with: pip install 'fastapi>=0.115' 'uvicorn>=0.30' pillow"
+        )
 
     @asynccontextmanager
     async def lifespan(app):  # type: ignore[no-untyped-def]
@@ -249,9 +277,17 @@ def build_app():  # type: ignore[no-untyped-def]
         t_size = holder.model.template_size
         s_size = holder.model.search_size
 
-        if req.use_random or req.template is None or req.search is None:
+        if req.use_random:
             template = _random_frame(t_size)
             search = _random_frame(s_size)
+        elif req.template is None and req.search is None:
+            template = _random_frame(t_size)
+            search = _random_frame(s_size)
+        elif req.template is None or req.search is None:
+            raise HTTPException(
+                status_code=400,
+                detail="template and search must both be provided, or both omitted with use_random=true",
+            )
         else:
             try:
                 template = _tensor_from_list(req.template, (1, 3, t_size, t_size))
