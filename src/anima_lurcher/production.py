@@ -22,6 +22,7 @@ import platform
 import statistics
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -79,6 +80,19 @@ def resolve_with_fallback(requested: str = "auto") -> FallbackBackend:
 # ---------------------------------------------------------------------------
 
 
+def _linear_percentile(sorted_values: List[float], q: float) -> float:
+    """Linear-interpolated percentile (numpy-style) over a sorted list."""
+    if not sorted_values:
+        return 0.0
+    if len(sorted_values) == 1:
+        return float(sorted_values[0])
+    pos = q * (len(sorted_values) - 1)
+    lo = int(pos)
+    hi = min(lo + 1, len(sorted_values) - 1)
+    frac = pos - lo
+    return float(sorted_values[lo] * (1.0 - frac) + sorted_values[hi] * frac)
+
+
 @dataclass
 class HealthTracker:
     window: int = 128
@@ -86,33 +100,51 @@ class HealthTracker:
     fps_samples: List[float] = field(default_factory=list)
     failures: int = 0
     started_at: float = field(default_factory=time.time)
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
 
     def record_success(self, latency_ms: float) -> None:
-        self._append(self.latencies_ms, float(latency_ms))
-        if latency_ms > 0.0:
-            self._append(self.fps_samples, 1000.0 / float(latency_ms))
+        if latency_ms < 0.0:
+            raise ValueError("latency_ms must be non-negative")
+        with self._lock:
+            self._append(self.latencies_ms, float(latency_ms))
+            if latency_ms > 0.0:
+                self._append(self.fps_samples, 1000.0 / float(latency_ms))
 
     def record_failure(self) -> None:
-        self.failures += 1
+        with self._lock:
+            self.failures += 1
+
+    def reset(self) -> None:
+        with self._lock:
+            self.latencies_ms.clear()
+            self.fps_samples.clear()
+            self.failures = 0
+            self.started_at = time.time()
 
     def snapshot(self) -> "HealthSnapshot":
-        if self.latencies_ms:
-            sorted_lat = sorted(self.latencies_ms)
-            p50 = sorted_lat[int(0.5 * (len(sorted_lat) - 1))]
-            p95 = sorted_lat[int(0.95 * (len(sorted_lat) - 1))]
+        with self._lock:
+            latencies = list(self.latencies_ms)
+            fps_samples = list(self.fps_samples)
+            failures = self.failures
+            started_at = self.started_at
+
+        if latencies:
+            sorted_lat = sorted(latencies)
+            p50 = _linear_percentile(sorted_lat, 0.5)
+            p95 = _linear_percentile(sorted_lat, 0.95)
             avg = statistics.fmean(sorted_lat)
             maxv = sorted_lat[-1]
         else:
             p50 = p95 = avg = maxv = 0.0
 
-        fps_avg = statistics.fmean(self.fps_samples) if self.fps_samples else 0.0
-        total = len(self.latencies_ms) + self.failures
-        failure_rate = (self.failures / total) if total else 0.0
-        uptime = time.time() - self.started_at
+        fps_avg = statistics.fmean(fps_samples) if fps_samples else 0.0
+        total = len(latencies) + failures
+        failure_rate = (failures / total) if total else 0.0
+        uptime = time.time() - started_at
 
         return HealthSnapshot(
-            count=len(self.latencies_ms),
-            failures=self.failures,
+            count=len(latencies),
+            failures=failures,
             failure_rate=round(failure_rate, 4),
             latency_p50_ms=round(p50, 3),
             latency_p95_ms=round(p95, 3),

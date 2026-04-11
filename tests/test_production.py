@@ -114,3 +114,53 @@ def test_health_tracker_uptime_grows():
     time.sleep(0.01)
     snap = tracker.snapshot()
     assert snap.uptime_sec >= 0.0
+
+
+def test_health_tracker_reset_clears_state():
+    tracker = HealthTracker()
+    for v in [5.0, 10.0, 15.0]:
+        tracker.record_success(v)
+    tracker.record_failure()
+    tracker.reset()
+    snap = tracker.snapshot()
+    assert snap.count == 0
+    assert snap.failures == 0
+    assert snap.latency_p50_ms == 0.0
+
+
+def test_health_tracker_rejects_negative_latency():
+    tracker = HealthTracker()
+    with pytest.raises(ValueError):
+        tracker.record_success(-1.0)
+
+
+def test_health_tracker_thread_safe_under_concurrency():
+    import threading as _th
+
+    tracker = HealthTracker(window=2048)
+    n_threads = 8
+    per_thread = 200
+
+    def worker(offset: int) -> None:
+        for i in range(per_thread):
+            tracker.record_success(float(offset + i) + 0.5)
+
+    threads = [_th.Thread(target=worker, args=(k * per_thread,)) for k in range(n_threads)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    snap = tracker.snapshot()
+    # No sample should have been lost to a race.
+    assert snap.count == min(n_threads * per_thread, tracker.window)
+    assert snap.latency_p95_ms > snap.latency_p50_ms
+
+
+def test_health_tracker_linear_percentile_interpolates():
+    tracker = HealthTracker()
+    # 1..10 → median should be 5.5 (numpy-style), not 5 or 6
+    for v in range(1, 11):
+        tracker.record_success(float(v))
+    snap = tracker.snapshot()
+    assert snap.latency_p50_ms == pytest.approx(5.5, rel=1e-3)
