@@ -29,6 +29,7 @@ from .data.uav_eval import (
     dataset_from_any_source,
     iter_synthetic_sequences,
 )
+from .reproducibility import DEFAULT_SEED, set_global_seed
 
 
 PAPER_METRICS: Dict[str, Dict[str, float]] = {
@@ -298,6 +299,12 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         action="store_true",
         help="Also print JSON results to stdout.",
     )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=DEFAULT_SEED,
+        help="Global seed applied to python/numpy/torch before evaluation.",
+    )
     return parser.parse_args(argv)
 
 
@@ -309,6 +316,7 @@ def _load_dataset_for_run(name: str, args: argparse.Namespace) -> UAVEvalDataset
 
 def run_cli(argv: Optional[Sequence[str]] = None) -> List[DatasetResult]:
     args = parse_args(argv)
+    set_global_seed(args.seed)
     tracker = TRACKER_REGISTRY[args.tracker]
     datasets = list(SUPPORTED_DATASETS) if args.dataset == "ALL" else [args.dataset]
 
