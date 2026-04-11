@@ -57,15 +57,16 @@ Completed:
 - [x] Initial model scaffold implemented (SGLA + GGCA + ORR)
 - [x] Inference/train dry-run entrypoints implemented
 - [x] YOLO26 lazy integration hook added
-- [x] Unit tests passing (`pytest -q` => 5 passed)
+- [x] Unit tests passing (`pytest -q` => 23 passed as of 2026-04-11)
+- [x] PRD-04 code: dataset adapters + benchmark runner + smoke report
 
 Pending next:
-- [ ] Implement real dataset adapters for DTB70/UAVDT/UAV123
-- [ ] Implement benchmark runner and reproduction report
-- [ ] Add API serving layer and Docker serve profile
-- [ ] Add ROS2 node + launch integration
-- [ ] Add production hardening/export/report templates
+- [ ] Wire real DTB70/UAVDT/UAV123 sequences once datasets mounted
+- [ ] Add API serving layer and Docker serve profile (PRD-05)
+- [ ] Add ROS2 node + launch integration (PRD-06)
+- [ ] Add production hardening/export/report templates (PRD-07)
 - [ ] Execute full CUDA and MLX parity runs with tolerances
+- [ ] Train LGTrackLite once NIGHTHAWK mega build frees GPUs 2-7
 
 ## 6. Active Execution Backlog
 - [x] Read paper completely
@@ -85,3 +86,4 @@ Pending next:
 | Date | Agent | What happened | Next |
 |---|---|---|---|
 | 2026-04-10 | LURCHER agent | Ran initial `/anima-autopilot`: verified paper/repo/datasets, created `ASSETS.md`, full `prds/`, full `tasks/`, implemented LGTrackLite scaffold + tests | Start PRD-04 evaluation pipeline and dataset adapters |
+| 2026-04-11 | LURCHER agent | PRD-04 complete: `data/uav_eval.py` (DTB70/UAVDT/UAV123 adapters), `eval.py` (Precision/Success/FPS runner + paper delta report), 18 new metric tests, smoke report at `reports/repro-2602.13636.md`. 23/23 tests green. | PRD-05 API + Docker serve |

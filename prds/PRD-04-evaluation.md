@@ -2,7 +2,7 @@
 
 > Module: LURCHER | Priority: P1
 > Depends on: PRD-03
-> Status: ⬜ Not started
+> Status: ✅ Code-ready (numbers deferred to post-NIGHTHAWK training)
 
 ## Objective
 Establish repeatable benchmark evaluation against paper metrics and produce a delta report.
