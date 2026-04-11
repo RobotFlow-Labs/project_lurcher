@@ -2,7 +2,7 @@
 
 > Module: LURCHER | Priority: P2
 > Depends on: PRD-04, PRD-06
-> Status: ⬜ Not started
+> Status: ✅ Code-ready (template report locked, exports scripted, self-check green on CPU)
 
 ## Objective
 Harden module reliability, observability, and deployment artifacts for sustained Wave-10 operations and demo readiness.
