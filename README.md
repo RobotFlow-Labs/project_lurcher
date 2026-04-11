@@ -25,7 +25,10 @@ Layer-Guided UAV Tracking for the Shenzhen Robot Fair UAV-defense stack.
 | Full training run | ⏸ Waiting on NIGHTHAWK HiRes mega build (GPUs 2-7) |
 | HF checkpoint push | ⏸ Post-training |
 
-Test suite: **56/56 green** as of 2026-04-11. All PRD-04 through PRD-07 code is ready to train; training is intentionally deferred while NIGHTHAWK builds the 2.75M-frame mega dataset.
+Test suite: **75/75 green** as of 2026-04-11 (PRDs 01→07 plus thread-safe
+observability, hardened FastAPI guardrails, and seeded reproducibility).
+All training code is ready; training is intentionally deferred while
+NIGHTHAWK builds the 2.75M-frame mega dataset.
 
 ## Quick Start
 
@@ -37,7 +40,7 @@ source /mnt/forge-data/activate.sh
 PYTHONPATH=src python -m anima_lurcher.infer --backend auto --batch 1
 
 # 3. Benchmark smoke (synthetic sequences — paper metrics locked in)
-PYTHONPATH=src python -m anima_lurcher.eval --subset smoke --tracker identity
+PYTHONPATH=src python -m anima_lurcher.eval --subset smoke --tracker identity --seed 42
 
 # 4. Production self-check (used by the Docker healthcheck)
 PYTHONPATH=src python -m anima_lurcher.production --self-check --backend cpu
@@ -90,7 +93,8 @@ See `src/anima_lurcher/device.py` and the dual-backend rule in `.claude/rules/du
 | `src/anima_lurcher/eval.py` | Benchmark runner + paper-delta report |
 | `src/anima_lurcher/api.py` | FastAPI serving layer |
 | `src/anima_lurcher/ros2/node.py` | ROS2 tracker node |
-| `src/anima_lurcher/production.py` | Health, fallback, self-check |
+| `src/anima_lurcher/production.py` | Thread-safe health tracker, fallback, self-check |
+| `src/anima_lurcher/reproducibility.py` | Global seeding for python/numpy/torch |
 | `scripts/export_model.sh` | pth → safetensors → onnx → TRT fp16/fp32 |
 | `reports/TRAINING_REPORT.md` | Config lock + acceptance gates |
 | `docs/PRODUCTION_CHECKLIST.md` | Full demo-readiness checklist |
