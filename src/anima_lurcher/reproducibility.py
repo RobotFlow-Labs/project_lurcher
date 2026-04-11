@@ -43,6 +43,11 @@ def set_global_seed(
     if seed < 0:
         raise ValueError(f"seed must be non-negative, got {seed}")
 
+    # PYTHONHASHSEED is read by the interpreter at startup, so setting it
+    # here does NOT reseed hash randomization in the current process. It
+    # only affects subprocesses spawned after this call (dataloader workers
+    # via multiprocessing.spawn, shelled-out CLIs, etc.). For full hash
+    # determinism launch with `PYTHONHASHSEED=<seed> python -m ...`.
     os.environ["PYTHONHASHSEED"] = str(seed)
     random.seed(seed)
 
@@ -52,7 +57,7 @@ def set_global_seed(
 
         np.random.seed(seed)
         numpy_available = True
-    except Exception:
+    except ImportError:
         pass
 
     torch_available = False
@@ -65,8 +70,14 @@ def set_global_seed(
         if deterministic_torch:
             torch.backends.cudnn.deterministic = True
             torch.backends.cudnn.benchmark = False
+            # Best-effort: many CUDA ops still fall back to non-deterministic
+            # kernels; warn_only keeps CPU smoke paths non-fatal.
+            try:
+                torch.use_deterministic_algorithms(True, warn_only=True)
+            except (AttributeError, RuntimeError):
+                pass
         torch_available = True
-    except Exception:
+    except ImportError:
         pass
 
     return SeedState(

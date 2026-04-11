@@ -20,10 +20,11 @@ import base64
 import io
 import os
 import time
+from collections import deque
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from threading import Lock
-from typing import Iterator, List, Optional
+from typing import Deque, Iterator, List, Optional
 
 try:
     from fastapi import FastAPI, HTTPException
@@ -47,21 +48,18 @@ class _LatencyTracker:
     """Thread-safe latency ring buffer for simple percentile reporting."""
 
     capacity: int = 256
-    _samples: List[float] = None  # type: ignore[assignment]
+    _samples: Deque[float] = field(default_factory=deque)
     _failures: int = 0
-    _lock: Lock = None  # type: ignore[assignment]
+    _lock: Lock = field(default_factory=Lock, repr=False, compare=False)
 
     def __post_init__(self) -> None:
-        self._samples = []
-        self._lock = Lock()
+        self._samples = deque(self._samples, maxlen=self.capacity)
 
     def record(self, value_ms: float) -> None:
         if value_ms < 0.0:
             raise ValueError("latency must be non-negative")
         with self._lock:
             self._samples.append(value_ms)
-            if len(self._samples) > self.capacity:
-                self._samples = self._samples[-self.capacity :]
 
     def record_failure(self) -> None:
         with self._lock:
@@ -69,7 +67,7 @@ class _LatencyTracker:
 
     def reset(self) -> None:
         with self._lock:
-            self._samples = []
+            self._samples.clear()
             self._failures = 0
 
     def snapshot(self) -> dict:
@@ -89,8 +87,11 @@ class _LatencyTracker:
         n = len(samples_sorted)
 
         def q(ratio: float) -> float:
-            idx = min(n - 1, max(0, int(round(ratio * (n - 1)))))
-            return samples_sorted[idx]
+            pos = ratio * (n - 1)
+            lo = int(pos)
+            hi = min(lo + 1, n - 1)
+            frac = pos - lo
+            return samples_sorted[lo] * (1.0 - frac) + samples_sorted[hi] * frac
 
         return {
             "count": n,

@@ -24,9 +24,10 @@ import subprocess
 import sys
 import threading
 import time
+from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional
+from typing import Any, Deque, Dict, List, Mapping, Optional
 
 from .device import resolve_backend
 from .version import __version__
@@ -82,6 +83,8 @@ def resolve_with_fallback(requested: str = "auto") -> FallbackBackend:
 
 def _linear_percentile(sorted_values: List[float], q: float) -> float:
     """Linear-interpolated percentile (numpy-style) over a sorted list."""
+    if not 0.0 <= q <= 1.0:
+        raise ValueError(f"percentile q must be in [0, 1], got {q}")
     if not sorted_values:
         return 0.0
     if len(sorted_values) == 1:
@@ -96,19 +99,25 @@ def _linear_percentile(sorted_values: List[float], q: float) -> float:
 @dataclass
 class HealthTracker:
     window: int = 128
-    latencies_ms: List[float] = field(default_factory=list)
-    fps_samples: List[float] = field(default_factory=list)
+    latencies_ms: Deque[float] = field(default_factory=deque)
+    fps_samples: Deque[float] = field(default_factory=deque)
     failures: int = 0
     started_at: float = field(default_factory=time.time)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        # Rebuild deques with the configured window so maxlen is honoured
+        # per-instance even when default_factory=deque was used.
+        self.latencies_ms = deque(self.latencies_ms, maxlen=self.window)
+        self.fps_samples = deque(self.fps_samples, maxlen=self.window)
 
     def record_success(self, latency_ms: float) -> None:
         if latency_ms < 0.0:
             raise ValueError("latency_ms must be non-negative")
         with self._lock:
-            self._append(self.latencies_ms, float(latency_ms))
+            self.latencies_ms.append(float(latency_ms))
             if latency_ms > 0.0:
-                self._append(self.fps_samples, 1000.0 / float(latency_ms))
+                self.fps_samples.append(1000.0 / float(latency_ms))
 
     def record_failure(self) -> None:
         with self._lock:
@@ -153,11 +162,6 @@ class HealthTracker:
             fps_avg=round(fps_avg, 2),
             uptime_sec=round(uptime, 1),
         )
-
-    def _append(self, bucket: List[float], value: float) -> None:
-        bucket.append(value)
-        if len(bucket) > self.window:
-            del bucket[: len(bucket) - self.window]
 
 
 @dataclass(frozen=True)

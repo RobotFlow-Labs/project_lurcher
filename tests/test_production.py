@@ -11,6 +11,7 @@ import pytest
 from anima_lurcher.production import (
     FallbackBackend,
     HealthTracker,
+    _linear_percentile,
     config_hash,
     environment_fingerprint,
     git_commit_id,
@@ -164,3 +165,20 @@ def test_health_tracker_linear_percentile_interpolates():
         tracker.record_success(float(v))
     snap = tracker.snapshot()
     assert snap.latency_p50_ms == pytest.approx(5.5, rel=1e-3)
+
+
+def test_linear_percentile_rejects_out_of_range_q():
+    with pytest.raises(ValueError):
+        _linear_percentile([1.0, 2.0, 3.0], 1.5)
+    with pytest.raises(ValueError):
+        _linear_percentile([1.0, 2.0, 3.0], -0.1)
+
+
+def test_health_tracker_deque_honours_window_on_init():
+    # Construct with window=5, push 20 samples → only last 5 remain
+    tracker = HealthTracker(window=5)
+    for v in range(20):
+        tracker.record_success(float(v))
+    snap = tracker.snapshot()
+    assert snap.count == 5
+    assert snap.latency_max_ms == 19.0

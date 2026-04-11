@@ -184,3 +184,73 @@ def test_health_and_metrics_endpoints():
         body = m.json()
         assert "latency_ms" in body
         assert "loaded" in body
+
+
+def test_ready_endpoint_returns_ok_after_lifespan_load():
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    app = api_module.build_app()
+    with TestClient(app) as client:
+        r = client.get("/ready")
+        assert r.status_code == 200
+        body = r.json()
+        assert body["status"] == "ready"
+        assert body["backend"] in {"cpu", "cuda", "mlx"}
+
+
+def test_info_endpoint_reports_paper_block():
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    app = api_module.build_app()
+    with TestClient(app) as client:
+        r = client.get("/info")
+        assert r.status_code == 200
+        body = r.json()
+        assert body["module"] == "LURCHER"
+        assert "paper" in body
+        assert "arxiv" in body["paper"]
+        assert body["paper"]["arxiv"]  # non-empty
+        assert "latency_ms" in body
+
+
+def test_predict_b64_endpoint_rejects_garbage():
+    pytest.importorskip("fastapi")
+    pytest.importorskip("PIL")
+    from fastapi.testclient import TestClient
+
+    app = api_module.build_app()
+    with TestClient(app) as client:
+        resp = client.post(
+            "/predict/b64",
+            json={"template_b64": "not-base64-at-all", "search_b64": "also-junk"},
+        )
+        assert resp.status_code == 400
+        assert "decode" in resp.json()["detail"].lower()
+
+
+def test_predict_b64_endpoint_accepts_valid_png():
+    pytest.importorskip("fastapi")
+    PIL = pytest.importorskip("PIL")  # noqa: F841
+    from io import BytesIO
+    from PIL import Image
+    from fastapi.testclient import TestClient
+
+    def _make_b64_png(size: int = 32) -> str:
+        img = Image.new("RGB", (size, size), (10, 20, 30))
+        buf = BytesIO()
+        img.save(buf, format="PNG")
+        import base64 as _b64
+        return _b64.b64encode(buf.getvalue()).decode("ascii")
+
+    app = api_module.build_app()
+    with TestClient(app) as client:
+        resp = client.post(
+            "/predict/b64",
+            json={"template_b64": _make_b64_png(), "search_b64": _make_b64_png()},
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert len(body["pred_boxes"]) == 1
+        assert body["latency_ms"] >= 0.0
