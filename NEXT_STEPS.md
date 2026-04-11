@@ -57,8 +57,12 @@ Completed:
 - [x] Initial model scaffold implemented (SGLA + GGCA + ORR)
 - [x] Inference/train dry-run entrypoints implemented
 - [x] YOLO26 lazy integration hook added
-- [x] Unit tests passing (`pytest -q` => 23 passed as of 2026-04-11)
 - [x] PRD-04 code: dataset adapters + benchmark runner + smoke report
+- [x] PRD-05 code: FastAPI serving layer + Docker serve profile
+- [x] PRD-06 code: ROS2 node + messages + launch file (lazy rclpy)
+- [x] PRD-07 code: production hardening + export pipeline + reports
+- [x] Hero image (1280x640 Industrial Cyberpunk) + anima_module.yaml
+- [x] Unit tests passing (`pytest -q` => 56 passed as of 2026-04-11)
 
 Pending next:
 - [ ] Wire real DTB70/UAVDT/UAV123 sequences once datasets mounted
@@ -87,3 +91,7 @@ Pending next:
 |---|---|---|---|
 | 2026-04-10 | LURCHER agent | Ran initial `/anima-autopilot`: verified paper/repo/datasets, created `ASSETS.md`, full `prds/`, full `tasks/`, implemented LGTrackLite scaffold + tests | Start PRD-04 evaluation pipeline and dataset adapters |
 | 2026-04-11 | LURCHER agent | PRD-04 complete: `data/uav_eval.py` (DTB70/UAVDT/UAV123 adapters), `eval.py` (Precision/Success/FPS runner + paper delta report), 18 new metric tests, smoke report at `reports/repro-2602.13636.md`. 23/23 tests green. | PRD-05 API + Docker serve |
+| 2026-04-11 | LURCHER agent | PRD-05 complete: FastAPI app with lazy model holder, /health /ready /info /metrics /predict /predict/b64, Dockerfile.serve (CPU-first), docker-compose.serve.yml (cpu + gpu profile), 10 smoke tests. 33/33 green. | PRD-06 ROS2 |
+| 2026-04-11 | LURCHER agent | PRD-06 complete: ros2/messages.py (bbox conversion), ros2/node.py (LurcherTracker ROS-free wrapper + rolling template buffer + lazy rclpy/cv_bridge), launch file with offline fallback, 11 smoke tests. 44/44 green. | PRD-07 production |
+| 2026-04-11 | LURCHER agent | PRD-07 complete: production.py (FallbackBackend, HealthTracker p50/p95, config_hash, self-check CLI), scripts/export_model.sh (pth→safetensors→onnx→TRT), TRAINING_REPORT.md template, PRODUCTION_CHECKLIST.md, 12 tests. 56/56 green. Self-check ok=true on CPU in 105 ms. | Hero image + anima_module.yaml + push |
+| 2026-04-11 | LURCHER agent | Hero created via /anima-create-hero (1280x640 Industrial Cyberpunk, screenshotted with google-chrome headless), README updated with hero + module status, anima_module.yaml registry manifest committed. Training intentionally deferred — GPUs 2-7 reserved for NIGHTHAWK HiRes mega build. | Push to GitHub + save memory |

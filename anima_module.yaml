@@ -1,0 +1,148 @@
+module: project_lurcher
+codename: LURCHER
+wave: 10
+theme: WARDOG
+tier: T3
+defense_score: 40
+
+paper:
+  title: "Layer-Guided UAV Tracking: Enhancing Efficiency and Occlusion Robustness"
+  arxiv_id: "2602.13636"
+  arxiv_url: "https://arxiv.org/abs/2602.13636"
+  github: "https://github.com/XiaoMoc/LGTrack"
+  verification: "VERIFIED-WITH-RISKS"
+
+task: "uav_tracking"
+modality: ["rgb", "vit-tiny"]
+
+backends:
+  - cuda
+  - mlx
+  - cpu
+
+default_backend: "auto"
+
+datasets:
+  primary:
+    - name: "1.8M Mega UAV"
+      scope: "internal"
+      role: "train"
+    - name: "LaSOT"
+      role: "train"
+    - name: "COCO17"
+      role: "train"
+    - name: "TrackingNet"
+      role: "train"
+    - name: "GOT-10k"
+      role: "train"
+  benchmarks:
+    - name: "DTB70"
+      role: "eval"
+      paper_precision: 84.0
+      paper_success: 64.8
+    - name: "UAVDT"
+      role: "eval"
+      paper_precision: 82.8
+      paper_success: 60.4
+    - name: "UAV123"
+      role: "eval"
+      paper_precision: 84.3
+      paper_success: 66.2
+
+hyperparameters:
+  backbone: "DeiT-tiny ViT (12 blocks)"
+  saturation_layer: 8
+  template_size: 128
+  search_size: 256
+  selector_hidden_dim: 160
+  optimizer: "adamw"
+  lr_head: 4.0e-4
+  lr_backbone: 4.0e-5
+  lr_drop_epoch: 80
+  epochs: 120
+  matching_pairs_per_epoch: 60000
+
+targets:
+  paper_fps_gpu: 258.7
+  paper_fps_cpu: 59.4
+  phase2_gates:
+    DTB70: { precision: 82.0, success: 63.0 }
+    UAVDT: { precision: 80.0, success: 58.0 }
+    UAV123: { precision: 82.0, success: 64.0 }
+  phase3_gates:
+    DTB70: { precision: 84.0, success: 64.8 }
+    UAVDT: { precision: 82.0, success: 60.0 }
+    UAV123: { precision: 84.0, success: 66.0 }
+
+serving:
+  dockerfile: "docker/Dockerfile.serve"
+  compose: "docker/docker-compose.serve.yml"
+  default_port: 8080
+  health_path: "/health"
+  ready_path: "/ready"
+  predict_path: "/predict"
+  app: "anima_lurcher.api:app"
+
+ros2:
+  node: "anima_lurcher.ros2.node"
+  launch: "ros2/launch/lurcher.launch.py"
+  topics:
+    subscribe:
+      - name: "image_raw"
+        type: "sensor_msgs/Image"
+    publish:
+      - name: "/lurcher/bbox"
+        type: "vision_msgs/Detection2D"
+      - name: "/lurcher/state"
+        type: "std_msgs/String"
+
+export_pipeline:
+  script: "scripts/export_model.sh"
+  formats:
+    - pth
+    - safetensors
+    - onnx
+    - tensorrt_fp16
+    - tensorrt_fp32
+  artifacts_root: "/mnt/artifacts-datai"
+
+tests:
+  command: "PYTHONPATH=src python -m pytest tests/ -q"
+  green_count: 56
+
+checkpoint:
+  hf_repo: "ilessio-aiflowlab/project_lurcher"
+  hf_checkpoint_repo: "RobotFlowLabs/project_lurcher-checkpoint"
+  status: "PENDING_TRAINING"
+  blocker: "NIGHTHAWK HiRes mega dataset build on GPUs 2-7"
+
+dependencies:
+  python: ">=3.10"
+  core:
+    - "torch>=2.0"
+    - "torchvision>=0.15"
+    - "numpy>=1.24"
+    - "opencv-python-headless>=4.9"
+  serve:
+    - "fastapi>=0.115"
+    - "uvicorn[standard]>=0.30"
+    - "pillow>=10.0"
+  export:
+    - "onnx>=1.16"
+
+owner:
+  agent: "LURCHER"
+  wave: 10
+  sibling_count: 33
+  theme: "WARDOG (War Dog Breeds — UAV/Drone Defense)"
+
+docs:
+  prd: "PRD.md"
+  assets: "ASSETS.md"
+  next_steps: "NEXT_STEPS.md"
+  prds_dir: "prds/"
+  tasks_dir: "tasks/"
+  hero: "assets/hero.png"
+  production_checklist: "docs/PRODUCTION_CHECKLIST.md"
+  training_report: "reports/TRAINING_REPORT.md"
+  reproduction_report: "reports/repro-2602.13636.md"
