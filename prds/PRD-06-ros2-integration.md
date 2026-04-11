@@ -2,7 +2,7 @@
 
 > Module: LURCHER | Priority: P1
 > Depends on: PRD-05
-> Status: ⬜ Not started
+> Status: ✅ Code-ready (rclpy/cv_bridge loaded lazily inside container)
 
 ## Objective
 Integrate LURCHER tracker into ANIMA ROS2 graph with publish/subscribe interfaces for UAV defense pipelines.
